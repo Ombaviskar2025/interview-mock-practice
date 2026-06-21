@@ -262,7 +262,7 @@ function parseJSON(text) {
 }
 
 // ─── Generate Interview Questions ─────────────────────────────────────────────
-export async function generateQuestions({ companyName, jobRole, jobDescription, interviewType, apiKey, provider }) {
+export async function generateQuestions({ companyName, jobRole, jobDescription, resume, interviewType, apiKey, provider }) {
   const questionCount = interviewType === 'System Design' ? 1 : '8 to 10';
 
   const prompt = `You are an expert interviewer at ${companyName}.
@@ -272,14 +272,17 @@ Analyze this job description and generate interview questions for a ${interviewT
 Job Description:
 ${jobDescription || 'Not provided - use general questions appropriate for the role.'}
 
+${resume ? `Candidate's Resume/LinkedIn Profile:\n${resume}\n` : ''}
+
 Instructions:
-1. Infer difficulty level (Easy, Medium, or Hard) from the job description.
+1. Infer difficulty level (Easy, Medium, or Hard) from the job description and candidate's experience.
 2. Generate exactly ${questionCount} ${interviewType === 'System Design' ? 'comprehensive system design' : ''} interview question${interviewType === 'System Design' ? '' : 's'}.
 3. Questions must be specific to ${companyName} and the ${jobRole} role.
-4. Technical rounds: algorithms, data structures, system concepts.
-5. HR rounds: background, culture fit, career goals.
-6. Behavioural rounds: STAR-method situational questions.
-7. System Design: one comprehensive architecture question.
+4. ${resume ? "Tailor the questions to the candidate's experience, achievements, and technology stack listed in their resume, testing how their background aligns with this role." : 'Questions should be tailored to test general fit and technical requirements of the role.'}
+5. Technical rounds: algorithms, data structures, system concepts.
+6. HR rounds: background, culture fit, career goals.
+7. Behavioural rounds: STAR-method situational questions.
+8. System Design: one comprehensive architecture question.
 
 Respond with ONLY valid JSON (no markdown, no explanation):
 {
@@ -329,12 +332,19 @@ Candidate's Answer: "${answer}"
 Respond with ONLY valid JSON (no markdown):
 {
   "score": 7,
+  "scores": {
+    "communication": 8,
+    "technical_accuracy": 7,
+    "clarity": 7
+  },
   "what_was_good": "Specific positive aspects",
   "how_to_improve": "Specific actionable suggestions",
   "missing_elements": "Key missing points"
 }
 
-Score: 1-3=Poor, 4-5=Below average, 6-7=Good, 8-9=Excellent, 10=Perfect. Keep each field to 1-2 sentences.`;
+Scores: 1-3=Poor, 4-5=Below average, 6-7=Good, 8-9=Excellent, 10=Perfect.
+The "score" field must be the rounded average of the communication, technical_accuracy, and clarity scores.
+Keep each text feedback field to 1-2 sentences.`;
 
   try {
     let rawText;
@@ -346,11 +356,23 @@ Score: 1-3=Poor, 4-5=Below average, 6-7=Good, 8-9=Excellent, 10=Perfect. Keep ea
     return parseJSON(rawText);
   } catch (error) {
     if (error instanceof SyntaxError) {
-      return { score: 6, what_was_good: 'Answer was provided.', how_to_improve: 'Try to be more specific.', missing_elements: 'N/A' };
+      return {
+        score: 6,
+        scores: { communication: 6, technical_accuracy: 6, clarity: 6 },
+        what_was_good: 'Answer was provided.',
+        how_to_improve: 'Try to be more specific.',
+        missing_elements: 'N/A'
+      };
     }
     // For rate limits during feedback, return a graceful fallback instead of crashing
     if (isRateLimit(error)) {
-      return { score: 0, what_was_good: 'Feedback unavailable (rate limited).', how_to_improve: 'Try again shortly.', missing_elements: '—' };
+      return {
+        score: 0,
+        scores: { communication: 0, technical_accuracy: 0, clarity: 0 },
+        what_was_good: 'Feedback unavailable (rate limited).',
+        how_to_improve: 'Try again shortly.',
+        missing_elements: '—'
+      };
     }
     throw error;
   }

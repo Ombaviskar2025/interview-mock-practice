@@ -43,6 +43,21 @@ function FeedbackCard({ item, index }) {
         <span className="text-micro" style={{ color: 'var(--on-surface-variant)' }}>Q{item.questionNumber}</span>
         <ScoreBadge score={item.score} />
       </div>
+
+      {item.scores && (
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: -2 }}>
+          <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 5px', borderRadius: 4, background: 'rgba(255,255,255,0.03)', color: 'var(--on-surface-variant)', border: '1px solid var(--outline-variant)' }}>
+            Comm: {item.scores.communication}/10
+          </span>
+          <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 5px', borderRadius: 4, background: 'rgba(255,255,255,0.03)', color: 'var(--on-surface-variant)', border: '1px solid var(--outline-variant)' }}>
+            Tech: {item.scores.technical_accuracy}/10
+          </span>
+          <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 5px', borderRadius: 4, background: 'rgba(255,255,255,0.03)', color: 'var(--on-surface-variant)', border: '1px solid var(--outline-variant)' }}>
+            Clarity: {item.scores.clarity}/10
+          </span>
+        </div>
+      )}
+
       <p style={{ fontSize: 10, color: 'var(--on-surface-variant)', fontStyle: 'italic', lineHeight: 1.45, opacity: 0.8 }}>
         "{(item.question || '').slice(0, 72)}{(item.question || '').length > 72 ? '…' : ''}"
       </p>
@@ -68,6 +83,7 @@ export default function InterviewScreen() {
     chatMessages, addChatMessage, liveFeedback, addLiveFeedback,
     chatFontSize, setChatFontSize, currentApiKey, currentProvider,
     navigate, saveInterviewToHistory, sessionId,
+    timerDuration, setTimerDuration,
   } = useApp();
 
   const [input, setInput] = useState('');
@@ -81,10 +97,36 @@ export default function InterviewScreen() {
   const [overallScore, setOverallScore] = useState(null);
   const [interviewComplete, setInterviewComplete] = useState(false);
 
+  const [timeLeft, setTimeLeft] = useState(timerDuration);
+
   const chatEndRef = useRef(null);
   const recognitionRef = useRef(null);
   const synthRef = useRef(window.speechSynthesis);
   const interviewStartedRef = useRef(false);
+
+  // Timer Effect
+  useEffect(() => {
+    if (timerDuration === 0 || interviewComplete || isTyping) return;
+    const interval = setInterval(() => {
+      setTimeLeft(prev => {
+        if (prev <= 1) return 0;
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [timerDuration, interviewComplete, isTyping]);
+
+  // Reset timer on question change or limit change
+  useEffect(() => {
+    setTimeLeft(timerDuration);
+  }, [currentQuestionIndex, timerDuration, chatMessages.length]);
+
+  const formatTime = (secs) => {
+    if (secs <= 0) return '0:00';
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  };
 
   const questions = interviewData?.questions || [];
   const totalQuestions = questions.length;
@@ -204,7 +246,7 @@ export default function InterviewScreen() {
         interviewType: interviewData?.interviewType || 'Technical',
         apiKey: currentApiKey, provider: currentProvider,
       });
-      addLiveFeedback({ questionNumber: qIndex + 1, question, ...feedback });
+      addLiveFeedback({ questionNumber: qIndex + 1, question, answer, ...feedback });
     } catch { /* silent */ }
     finally { setAnalyzing(false); }
   }
@@ -220,8 +262,13 @@ export default function InterviewScreen() {
     if (isRecording) { recognitionRef.current?.stop(); return setIsRecording(false); }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const r = new SR();
-    r.continuous = false; r.interimResults = true; r.lang = 'en-US';
-    r.onresult = (e) => setInput(Array.from(e.results).map(r => r[0].transcript).join(''));
+    r.continuous = true; r.interimResults = true; r.lang = 'en-US';
+    r.onresult = (e) => {
+      const transcript = Array.from(e.results)
+        .map(result => result[0].transcript)
+        .join('');
+      setInput(transcript);
+    };
     r.onend = () => setIsRecording(false);
     r.onerror = () => { setIsRecording(false); setError('Voice error. Please try again.'); };
     recognitionRef.current = r;
@@ -270,6 +317,14 @@ export default function InterviewScreen() {
                 Question {Math.min(currentQuestionIndex + 1, totalQuestions)}
               </span>
               <span style={{ fontSize: 13, color: 'var(--on-surface-variant)' }}>of {totalQuestions}</span>
+              {timerDuration > 0 && (
+                <div className={`timer-badge ${timeLeft === 0 ? 'warning' : ''}`} style={{ marginLeft: 8 }}>
+                  <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
+                    {timeLeft === 0 ? 'alarm' : 'schedule'}
+                  </span>
+                  <span>{timeLeft === 0 ? 'Overtime' : formatTime(timeLeft)}</span>
+                </div>
+              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3 }}>
               <span className="material-symbols-outlined" style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>business</span>
@@ -283,6 +338,24 @@ export default function InterviewScreen() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {/* Timer setting selector */}
+          <div className="select-wrap" style={{ width: 105, height: 32, position: 'relative' }}>
+            <select
+              id="timer-select"
+              className="form-input"
+              style={{ padding: '4px 24px 4px 8px', fontSize: 11, height: 32, borderRadius: 6, background: 'var(--surface-container-high)', borderColor: 'var(--outline-variant)' }}
+              value={timerDuration}
+              onChange={e => setTimerDuration(parseInt(e.target.value, 10))}
+            >
+              <option value={0}>Timer Off</option>
+              <option value={60}>1 Min Limit</option>
+              <option value={120}>2 Min Limit</option>
+              <option value={180}>3 Min Limit</option>
+              <option value={300}>5 Min Limit</option>
+            </select>
+            <span className="material-symbols-outlined select-arrow" style={{ right: 6, fontSize: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}>expand_more</span>
+          </div>
+
           {/* Font size controls */}
           <div className="font-size-group">
             {['small', 'medium', 'large'].map((sz, i) => (
@@ -467,6 +540,15 @@ export default function InterviewScreen() {
               aria-label="Your answer"
             />
             <div className="chat-action-btns">
+            {isRecording && (
+              <div className="voice-wave" style={{ marginRight: 4 }}>
+                <div className="voice-wave__bar" />
+                <div className="voice-wave__bar" />
+                <div className="voice-wave__bar" />
+                <div className="voice-wave__bar" />
+                <div className="voice-wave__bar" />
+              </div>
+            )}
             <button id="voice-input-btn" className={`icon-btn ${isRecording ? 'active-red' : ''}`} onClick={toggleVoiceInput} title={isRecording ? 'Stop' : 'Voice input'} aria-label="Toggle voice">
               <span className="material-symbols-outlined icon-md">{isRecording ? 'mic_off' : 'mic'}</span>
             </button>

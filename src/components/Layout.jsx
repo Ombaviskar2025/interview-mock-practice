@@ -9,7 +9,7 @@ const NAV_ITEMS = [
 ];
 
 export default function Layout({ children }) {
-  const { screen, navigate, interviewData, clearSession } = useApp();
+  const { screen, navigate, interviewData, clearSession, theme, toggleTheme } = useApp();
 
   const handleNav = (targetScreen) => {
     if (targetScreen === 'input') { clearSession(); navigate('input'); }
@@ -67,6 +67,17 @@ export default function Layout({ children }) {
             <span className="material-symbols-outlined icon-md">inventory_2</span>
             Archive
           </button>
+          <button
+            id="sidebar-theme-toggle"
+            className="nav-item"
+            onClick={toggleTheme}
+            aria-label="Toggle Theme"
+          >
+            <span className="material-symbols-outlined icon-md">
+              {theme === 'dark' ? 'light_mode' : 'dark_mode'}
+            </span>
+            {theme === 'dark' ? 'Light Theme' : 'Dark Theme'}
+          </button>
           <button className="nav-item" aria-label="Support">
             <span className="material-symbols-outlined icon-md">help_outline</span>
             Support
@@ -78,6 +89,16 @@ export default function Layout({ children }) {
       <header className="mobile-header" id="mobile-header">
         <span className="mobile-header__title">InterviewAI</span>
         <div className="mobile-header__actions">
+          <button
+            id="mobile-theme-toggle"
+            className="mobile-header__btn"
+            onClick={toggleTheme}
+            aria-label="Toggle Theme"
+          >
+            <span className="material-symbols-outlined icon-md">
+              {theme === 'dark' ? 'light_mode' : 'dark_mode'}
+            </span>
+          </button>
           <button className="mobile-header__btn" aria-label="Notifications">
             <span className="material-symbols-outlined icon-md">notifications</span>
           </button>

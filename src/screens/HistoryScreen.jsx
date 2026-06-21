@@ -140,6 +140,44 @@ export default function HistoryScreen() {
     return { total: interviews.length, avg: avg ?? '—', best: scores.length ? Math.max(...scores) : '—' };
   }, [interviews]);
 
+  const chronologicalInterviews = useMemo(() => {
+    return [...interviews].reverse();
+  }, [interviews]);
+
+  const chartData = useMemo(() => {
+    return chronologicalInterviews.map((iv, idx) => {
+      const feedback = iv.feedback || [];
+      if (!feedback.length) return null;
+      const score = Math.round(feedback.reduce((s, f) => s + (f.score || 0), 0) / feedback.length * 10);
+      return {
+        index: idx,
+        score,
+        date: iv.timestamp ? new Date(iv.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '',
+      };
+    }).filter(pt => pt !== null);
+  }, [chronologicalInterviews]);
+
+  const scoreTrend = useMemo(() => {
+    const scored = interviews.filter(i => i.feedback?.length > 0).map(i => {
+      return Math.round(i.feedback.reduce((a, f) => a + (f.score || 0), 0) / i.feedback.length * 10);
+    }).reverse();
+
+    if (scored.length < 2) return null;
+    const mid = Math.floor(scored.length / 2);
+    const firstHalf = scored.slice(0, mid);
+    const secondHalf = scored.slice(mid);
+    
+    const avg1 = firstHalf.reduce((a, b) => a + b, 0) / firstHalf.length;
+    const avg2 = secondHalf.reduce((a, b) => a + b, 0) / secondHalf.length;
+    
+    const diff = Math.round(avg2 - avg1);
+    return {
+      val: diff,
+      label: diff >= 0 ? `+${diff}% improvement` : `${diff}% change`,
+      isImprovement: diff >= 0
+    };
+  }, [interviews]);
+
   return (
     <div className="page-container">
       <div className="blob blob-amber" style={{ top: -80, left: -80, opacity: 0.35, position: 'fixed', pointerEvents: 'none' }} />
@@ -205,6 +243,108 @@ export default function HistoryScreen() {
                 </div>
               ))}
             </motion.div>
+
+            {/* Performance Trend Chart */}
+            {chartData.length > 1 && (
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 }}
+                className="trend-chart-container"
+              >
+                <div className="trend-chart-header">
+                  <span className="text-micro" style={{ color: 'var(--primary-container)' }}>Performance Trend</span>
+                  {scoreTrend && (
+                    <span style={{ fontSize: 11, fontWeight: 700, color: scoreTrend.isImprovement ? 'var(--success)' : 'var(--primary-container)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <span className="material-symbols-outlined" style={{ fontSize: 13, fontVariationSettings: "'FILL' 1" }}>
+                        {scoreTrend.isImprovement ? 'trending_up' : 'trending_flat'}
+                      </span>
+                      {scoreTrend.label}
+                    </span>
+                  )}
+                </div>
+                <div style={{ height: 130, paddingBottom: 10 }}>
+                  <svg viewBox="0 0 500 120" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
+                    {/* Draw Grid lines */}
+                    {[0, 25, 50, 75, 100].map(val => {
+                      const y = 100 - (val / 100) * 80;
+                      return (
+                        <g key={val}>
+                          <line x1="30" y1={y} x2="480" y2={y} stroke="rgba(255, 255, 255, 0.05)" strokeWidth="1" />
+                          <text x="5" y={y + 3} fill="var(--on-surface-variant)" style={{ fontSize: 8, fontFamily: 'var(--font-mono)', opacity: 0.7 }}>{val}</text>
+                        </g>
+                      );
+                    })}
+
+                    {/* Draw path and points */}
+                    {(() => {
+                      const points = chartData.map((pt, i) => {
+                        const x = 30 + (i / (chartData.length - 1)) * 450;
+                        const y = 100 - (pt.score / 100) * 80;
+                        return { x, y, ...pt };
+                      });
+
+                      const d = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+
+                      return (
+                        <>
+                          <defs>
+                            <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="var(--primary-container)" stopOpacity="0.2" />
+                              <stop offset="100%" stopColor="var(--primary-container)" stopOpacity="0" />
+                            </linearGradient>
+                          </defs>
+                          <path
+                            d={`${d} L ${points[points.length - 1].x} 100 L ${points[0].x} 100 Z`}
+                            fill="url(#chartGrad)"
+                          />
+                          <motion.path
+                            d={d}
+                            fill="none"
+                            stroke="var(--primary-container)"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            initial={{ pathLength: 0 }}
+                            animate={{ pathLength: 1 }}
+                            transition={{ duration: 0.8, ease: 'easeOut' }}
+                          />
+                          {points.map((p, i) => (
+                            <g key={i}>
+                              <circle
+                                cx={p.x}
+                                cy={p.y}
+                                r="4"
+                                fill="var(--surface-container-high)"
+                                stroke="var(--primary-container)"
+                                strokeWidth="2"
+                              />
+                              <text
+                                x={p.x}
+                                y={p.y - 8}
+                                textAnchor="middle"
+                                fill="var(--on-surface)"
+                                style={{ fontSize: 9, fontWeight: 700, fontFamily: 'var(--font-mono)' }}
+                              >
+                                {p.score}
+                              </text>
+                              <text
+                                x={p.x}
+                                y="115"
+                                textAnchor="middle"
+                                fill="var(--on-surface-variant)"
+                                style={{ fontSize: 7, fontFamily: 'var(--font-mono)', opacity: 0.8 }}
+                              >
+                                {p.date}
+                              </text>
+                            </g>
+                          ))}
+                        </>
+                      );
+                    })()}
+                  </svg>
+                </div>
+              </motion.div>
+            )}
 
             {/* Cards */}
             <div className="history-grid">

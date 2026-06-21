@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useApp } from '../contexts/AppContext';
 
@@ -47,6 +47,7 @@ function Badge({ children, color = 'var(--on-surface-variant)', bg = 'var(--surf
 }
 
 function QuestionCard({ question, item, index }) {
+  const [open, setOpen] = useState(false);
   const score = item?.score || 0;
   const color = score >= 8 ? 'var(--success)' : score >= 5 ? 'var(--primary-container)' : 'var(--error)';
   const bg    = score >= 8 ? 'var(--success-bg)' : score >= 5 ? 'var(--surface-container)' : 'var(--error-bg)';
@@ -67,13 +68,20 @@ function QuestionCard({ question, item, index }) {
         </div>
         {item && (
           <div style={{
-            display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, flexShrink: 0,
+            display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0,
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <span className="material-symbols-outlined" style={{ fontSize: 14, color, fontVariationSettings: "'FILL' 1" }}>star</span>
               <span style={{ fontWeight: 900, fontSize: 18, color }}>{score}</span>
               <span style={{ fontSize: 11, color: 'var(--on-surface-variant)' }}>/10</span>
             </div>
+            {item.scores && (
+              <div style={{ display: 'flex', gap: 3, flexDirection: 'column', alignItems: 'flex-end' }}>
+                <span className="text-micro" style={{ fontSize: 8, opacity: 0.8, color: 'var(--on-surface-variant)' }}>Comm: {item.scores.communication}/10</span>
+                <span className="text-micro" style={{ fontSize: 8, opacity: 0.8, color: 'var(--on-surface-variant)' }}>Tech: {item.scores.technical_accuracy}/10</span>
+                <span className="text-micro" style={{ fontSize: 8, opacity: 0.8, color: 'var(--on-surface-variant)' }}>Clarity: {item.scores.clarity}/10</span>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -90,6 +98,29 @@ function QuestionCard({ question, item, index }) {
               style={{ background: `linear-gradient(90deg, ${color}80, ${color})` }}
             />
           </div>
+
+          {/* Collapsible Answer */}
+          {item.answer && (
+            <div className="collapsible-answer">
+              <div
+                className="collapsible-answer__header"
+                onClick={() => setOpen(!open)}
+              >
+                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--on-surface-variant)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span className="material-symbols-outlined" style={{ fontSize: 14 }}>chat_bubble</span>
+                  Your Answer
+                </span>
+                <span className="material-symbols-outlined" style={{ fontSize: 16, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>
+                  expand_more
+                </span>
+              </div>
+              {open && (
+                <div className="collapsible-answer__content">
+                  {item.answer}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Feedback cells */}
           <div className="q-card__feedback-grid">
@@ -155,9 +186,29 @@ export default function ResultsScreen() {
   const feedback  = sessionData?.feedback || [];
   const questions = sessionData?.questions || [];
 
-  const overall = useMemo(() => {
-    if (!feedback.length) return 0;
-    return Math.round(feedback.reduce((s, f) => s + (f.score || 0), 0) / feedback.length * 10);
+  const averages = useMemo(() => {
+    if (!feedback.length) return null;
+    let commSum = 0, techSum = 0, claritySum = 0;
+    let count = 0;
+    feedback.forEach(f => {
+      if (f.scores) {
+        commSum += f.scores.communication || 0;
+        techSum += f.scores.technical_accuracy || 0;
+        claritySum += f.scores.clarity || 0;
+        count++;
+      } else if (f.score) {
+        commSum += f.score;
+        techSum += f.score;
+        claritySum += f.score;
+        count++;
+      }
+    });
+    if (count === 0) return null;
+    return {
+      comm: Math.round((commSum / count) * 10),
+      tech: Math.round((techSum / count) * 10),
+      clarity: Math.round((claritySum / count) * 10),
+    };
   }, [feedback]);
 
   const fmtDate = (ts) => ts ? new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -196,6 +247,9 @@ export default function ResultsScreen() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button onClick={() => window.print()} className="btn-secondary" style={{ padding: '7px 14px', fontSize: 12, gap: 6 }} id="print-report-btn">
+            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>print</span>Export PDF
+          </button>
           <button onClick={() => navigate('history')} className="btn-secondary" style={{ padding: '7px 14px', fontSize: 12, gap: 6 }} id="view-history-btn">
             <span className="material-symbols-outlined" style={{ fontSize: 16 }}>history</span>History
           </button>
@@ -231,7 +285,7 @@ export default function ResultsScreen() {
             <p style={{ fontSize: 13, color: 'var(--on-surface-variant)', marginBottom: 14 }}>
               Based on {feedback.length} analyzed answer{feedback.length !== 1 ? 's' : ''}
             </p>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
               <Badge color="var(--on-surface-variant)">
                 <span className="material-symbols-outlined" style={{ fontSize: 12 }}>business</span>{sessionData.interview_type}
               </Badge>
@@ -244,6 +298,39 @@ export default function ResultsScreen() {
                 <span className="material-symbols-outlined" style={{ fontSize: 12 }}>calendar_today</span>{fmtDate(sessionData.timestamp)}
               </Badge>
             </div>
+
+            {/* Subscores Progress Bars */}
+            {averages && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 320 }}>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, fontWeight: 700, color: 'var(--on-surface-variant)', marginBottom: 2 }}>
+                    <span>COMMUNICATION</span>
+                    <span>{averages.comm}%</span>
+                  </div>
+                  <div className="progress-bar" style={{ height: 4, borderRadius: 2 }}>
+                    <div className="progress-fill" style={{ width: `${averages.comm}%`, background: 'var(--secondary)' }} />
+                  </div>
+                </div>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, fontWeight: 700, color: 'var(--on-surface-variant)', marginBottom: 2 }}>
+                    <span>TECHNICAL ACCURACY</span>
+                    <span>{averages.tech}%</span>
+                  </div>
+                  <div className="progress-bar" style={{ height: 4, borderRadius: 2 }}>
+                    <div className="progress-fill" style={{ width: `${averages.tech}%`, background: 'var(--tertiary)' }} />
+                  </div>
+                </div>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, fontWeight: 700, color: 'var(--on-surface-variant)', marginBottom: 2 }}>
+                    <span>CLARITY & STRUCTURE</span>
+                    <span>{averages.clarity}%</span>
+                  </div>
+                  <div className="progress-bar" style={{ height: 4, borderRadius: 2 }}>
+                    <div className="progress-fill" style={{ width: `${averages.clarity}%`, background: 'var(--primary-container)' }} />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </motion.div>
 

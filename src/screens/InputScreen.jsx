@@ -27,12 +27,13 @@ const PROVIDER_INFO = {
 };
 
 export default function InputScreen() {
-  const { navigate, setInterviewData, setSessionId, setApiCredentials, clearSession } = useApp();
+  const { navigate, setInterviewData, setSessionId, setApiCredentials, clearSession, resumeText, setResumeText } = useApp();
 
   const [form, setForm] = useState({
     companyName:   '',
     jobRole:       '',
     jobDescription:'',
+    resume:        resumeText,
     interviewType: 'Technical / System Design',
     provider:      'gemini',
     apiKey:        '',
@@ -101,11 +102,12 @@ export default function InputScreen() {
     setLoading(true);
     setError('');
     try {
-      setLoadingMsg('Analyzing job description…');
+      setLoadingMsg(form.resume.trim() ? 'Analyzing job description & resume…' : 'Analyzing job description…');
       const result = await generateQuestions({
         companyName:   form.companyName.trim(),
         jobRole:       form.jobRole.trim(),
         jobDescription:form.jobDescription.trim(),
+        resume:        form.resume.trim(),
         interviewType: form.interviewType,
         apiKey:        form.apiKey.trim(),
         provider:      form.provider,
@@ -113,6 +115,7 @@ export default function InputScreen() {
 
       setLoadingMsg('Preparing your interview…');
       clearSession();
+      setResumeText(form.resume.trim());
 
       const newSessionId = `interview_${Date.now()}`;
       setApiCredentials(form.apiKey.trim(), form.provider);
@@ -121,6 +124,7 @@ export default function InputScreen() {
         companyName:   form.companyName.trim(),
         jobRole:       form.jobRole.trim(),
         jobDescription:form.jobDescription.trim(),
+        resume:        form.resume.trim(),
         interviewType: form.interviewType,
         provider:      form.provider,
         difficulty:    result.difficulty_level || 'Medium',
@@ -217,6 +221,23 @@ export default function InputScreen() {
               rows={4}
               value={form.jobDescription}
               onChange={set('jobDescription')}
+              disabled={loading}
+            />
+          </div>
+
+          {/* Resume/LinkedIn Profile */}
+          <div className="form-field">
+            <label className="form-label" htmlFor="resume-content">
+              <span className="material-symbols-outlined icon-sm">person</span>
+              Your Resume / LinkedIn Profile (Optional)
+            </label>
+            <textarea
+              id="resume-content"
+              className="form-input"
+              placeholder="Paste your resume or LinkedIn profile content here to customize questions specifically to your background and achievements…"
+              rows={4}
+              value={form.resume}
+              onChange={set('resume')}
               disabled={loading}
             />
           </div>

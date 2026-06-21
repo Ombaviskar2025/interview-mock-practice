@@ -63,10 +63,48 @@ export function AppProvider({ children }) {
   // Which past session to view in results (history navigation)
   const [viewingSessionId, setViewingSessionId] = useState(null);
 
+  // --- New Theme, Timer, and Resume States ---
+  const [theme, setThemeState] = useState(() => {
+    const saved = localStorage.getItem('theme');
+    return saved === 'light' ? 'light' : 'dark';
+  });
+
+  const [timerDuration, setTimerDurationState] = useState(() => {
+    const saved = localStorage.getItem('timerDuration');
+    return saved !== null ? parseInt(saved, 10) : 120; // 120s default
+  });
+
+  const [resumeText, setResumeTextState] = useState(() => {
+    return localStorage.getItem('resumeText') || '';
+  });
+
+  // Sync theme attribute on data-theme
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
   // Sync setters — always persist to sessionStorage
   const navigate = useCallback((screen) => {
     setCurrentScreenState(screen);
     ssSet(SS_KEYS.currentScreen, screen);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeState(prev => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('theme', next);
+      return next;
+    });
+  }, []);
+
+  const setTimerDuration = useCallback((duration) => {
+    setTimerDurationState(duration);
+    localStorage.setItem('timerDuration', String(duration));
+  }, []);
+
+  const setResumeText = useCallback((text) => {
+    setResumeTextState(text);
+    localStorage.setItem('resumeText', text);
   }, []);
 
   const setInterviewData = useCallback((data) => {
@@ -161,6 +199,7 @@ export function AppProvider({ children }) {
   const value = {
     // State
     currentScreen,
+    screen: currentScreen, // Expose screen alias for Layout.jsx compatibility
     interviewData,
     sessionId,
     currentQuestionIndex,
@@ -170,8 +209,14 @@ export function AppProvider({ children }) {
     currentApiKey,
     currentProvider,
     viewingSessionId,
+    theme,
+    timerDuration,
+    resumeText,
     // Actions
     navigate,
+    toggleTheme,
+    setTimerDuration,
+    setResumeText,
     setInterviewData,
     setSessionId,
     setCurrentQuestionIndex,
